@@ -7,7 +7,8 @@ from flask import Flask, jsonify, request, send_file
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # حداکثر ۱۰ مگابایت
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # حداکثر حجم عکس: ۱۰ مگابایت
+
 DB_PATH = Path(__file__).with_name("calculations.db")
 
 
@@ -52,15 +53,23 @@ def add():
         )
         record_id = cursor.lastrowid
 
-    return jsonify({"id": record_id, "a": a, "b": b, "sum": result})
+    return jsonify({
+        "id": record_id,
+        "a": a,
+        "b": b,
+        "sum": result,
+    })
 
 
 @app.get("/history")
 def history():
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
-            "SELECT id, a, b, result, created_at "
-            "FROM calculations ORDER BY id DESC"
+            """
+            SELECT id, a, b, result, created_at
+            FROM calculations
+            ORDER BY id DESC
+            """
         ).fetchall()
 
     return jsonify([
@@ -78,6 +87,7 @@ def history():
 @app.post("/grayscale")
 def grayscale():
     image_file = request.files.get("image")
+
     if image_file is None or not image_file.filename:
         return jsonify({"error": "یک عکس با نام image بفرستید"}), 400
 
@@ -86,10 +96,12 @@ def grayscale():
             if image.width * image.height > 25_000_000:
                 return jsonify({"error": "ابعاد عکس بیش از حد بزرگ است"}), 400
 
-            result = ImageOps.grayscale(ImageOps.exif_transpose(image))
+            gray_image = ImageOps.grayscale(ImageOps.exif_transpose(image))
+
             output = BytesIO()
-            result.save(output, format="PNG")
+            gray_image.save(output, format="PNG")
             output.seek(0)
+
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         return jsonify({"error": "فایل ارسالی یک عکس معتبر نیست"}), 400
 
